@@ -142,7 +142,8 @@ if atual:
 # Parte de cada take que aparece (o motion em tela cheia, trilha "B-roll", esconde o take embaixo)
 cobre = [(s["target_timerange"]["start"], s["target_timerange"]["start"] + s["target_timerange"]["duration"])
          for t in d["tracks"] if t is not principal and t["type"] == "video" and "roll" in (t.get("name") or "").lower()
-         for s in t["segments"] if s["clip"]["scale"]["x"] >= 0.99 and abs(s["clip"]["transform"]["x"]) < 0.05
+         for s in t["segments"] if not mats.get(s["material_id"], {}).get("path", "").lower().endswith(".mov")   # .mov com alfa: ela aparece
+         and s["clip"]["scale"]["x"] >= 0.99 and abs(s["clip"]["transform"]["x"]) < 0.05
          and abs(s["clip"]["transform"]["y"]) < 0.05]   # só B-roll de tela cheia esconde o take
 
 
