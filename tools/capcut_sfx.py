@@ -130,8 +130,8 @@ def trocar(d, plano):
 
 def main():
     pasta, plano_arq = os.path.abspath(sys.argv[1]), sys.argv[2]
-    if subprocess.run(["pgrep", "-x", "CapCut"], capture_output=True).returncode == 0:
-        sys.exit("feche o CapCut antes (ele regrava o projeto aberto por cima)")
+    if "com.lveditor.draft" in pasta and subprocess.run(["pgrep", "-x", "CapCut"], capture_output=True).returncode == 0:
+        sys.exit("feche o CapCut antes (ele regrava o projeto aberto por cima)")   # numa cópia fora do CapCut, pode
     plano = json.load(open(plano_arq, encoding="utf-8"))
     alvos = [p for p in [os.path.join(pasta, "draft_info.json"), os.path.join(pasta, "template-2.tmp")]
              + glob.glob(os.path.join(pasta, "Timelines", "*", "draft_info.json")) if os.path.exists(p)]
