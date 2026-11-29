@@ -36,6 +36,36 @@ PAUSA_MIN = 0.21       # s de fonte (~0,19 s na timeline a 1.10x)
 RESPIRO = 0.0525       # s deixados de cada lado de um corte de pausa
 FOLGA_BORDA = 0.06     # s antes/depois da voz na borda de um trecho
 FOLGA_FIM_FALA = 0.12  # s depois do fim da última palavra (o fim de frase é falado baixo)
+# Ponta de palavra (2026-11-28, Sabrina 34/35/36/40): o "S" de "Se" no começo (-50 dB) e o "-s"/"-m" no fim
+# ("perdas", "compensam": -38 a -49 dB) ficam abaixo do limiar de pausa e o corte comia a letra. Vale como
+# fala: no fim, o REPIQUE depois da queda (o som cai, volta acima de PONTA_FIM_DB em até PONTA_FIM_MAX e só
+# então some: é a consoante final), mais a cauda dele até PONTA_FIM_SOME; a queda lisa (eco da sala) continua
+# sendo pausa. No começo do trecho, recua enquanto o som estiver acima de PONTA_INI_DB (o "S" de "Se", -50 a
+# -54 dB), até PONTA_INI_MAX. O rms já vem nivelado a -25 LUFS, então os limiares absolutos valem para todos.
+PONTA_FIM_DB, PONTA_FIM_MAX, PONTA_FIM_SOME = -42.0, 0.20, -48.0
+PONTA_INI_DB, PONTA_INI_MAX = -57.0, 0.15
+
+
+def _repique(rms, k0, limite):
+    """Índice logo depois da consoante final que repica após a queda (ou k0 se não houver repique)."""
+    fim, minimo, k = k0, 0.0, k0
+    while k < min(limite, len(rms)) and (k - k0) * JANELA < PONTA_FIM_MAX:
+        minimo = min(minimo, rms[k])
+        if rms[k] > PONTA_FIM_DB and rms[k] > minimo + 5:
+            fim = k + 1
+        k += 1
+    while fim > k0 and fim < min(limite, len(rms)) and rms[fim] > PONTA_FIM_SOME:
+        fim += 1
+    return fim
+
+
+def _cauda(rms, k, limite, db, maximo, passo=1):
+    """Anda de k (índice) enquanto rms > db, sem passar de limite nem de maximo segundos."""
+    n = 0
+    while 0 <= k < len(rms) and (k - limite) * passo < 0 and n * JANELA < maximo and rms[k] > db:
+        k += passo
+        n += 1
+    return k
 
 
 def api_de(projeto):
@@ -141,6 +171,7 @@ def cortes(trabalho, trechos):
             k += 1
         if k < i and k * JANELA < b:
             i = k
+        i = _cauda(rms, i - 1, int(ini_busca / JANELA) - 1, PONTA_INI_DB, PONTA_INI_MAX, -1) + 1
         j = min(int(fim_busca / JANELA), len(rms) - 1)
         while j > i and rms[j] <= LIMIAR_VOZ:
             j -= 1
@@ -151,6 +182,7 @@ def cortes(trabalho, trechos):
         ult = [w["end"] for w in palavras if w["start"] < b and w["end"] > b - 0.4]
         if ult:
             fim = max(fim, min(max(ult) + FOLGA_FIM_FALA, fim_busca))
+        fim = max(fim, min(_repique(rms, j + 1, int(fim_busca / JANELA)) * JANELA + FOLGA_BORDA, fim_busca))
         # a folga nunca entra na palavra vizinha (de outra tomada): sobrava um "e…" no corte (2026-10-22)
         keep.append([round(max(i * JANELA - FOLGA_BORDA, ini_busca), 3), round(min(fim, fim_busca), 3)])
     # Trechos que ficam colados no bruto (o fim esticado até o fim da palavra encosta no próximo, ou se
@@ -192,11 +224,18 @@ def cortes(trabalho, trechos):
         for a, b in sil:
             lo, hi = max(a, s), min(b, e)
             if hi - lo >= PAUSA_MIN and lo > s + 0.05 and hi < e - 0.05:
+                ia, ib = int(lo / JANELA), int(hi / JANELA)
                 lo, hi = lo + RESPIRO, hi - RESPIRO
                 # fala corrida: uma palavra começa dentro da "pausa" e a de antes não fecha frase (ou a pausa é curta):
                 # é consoante baixa, não pausa ("porque era" virava "para", 2026-10-29)
                 k = next((k for k, w in enumerate(palavras) if lo + 0.03 < w["start"] < hi - 0.03), None)
                 if k and (not palavras[k - 1]["word"].strip()[-1:] in ".,?!:;" or hi - lo < 0.3):
+                    continue
+                # consoante final ("-s", "-m") que repica depois da queda: fica com a palavra de antes. Só olha a
+                # 1ª parte da pausa (o fim dela já é a subida da palavra seguinte).
+                ka = _repique(rms, ia, ib - int(0.1 / JANELA))
+                lo = max(lo, ka * JANELA + RESPIRO)
+                if hi - lo < 0.1:
                     continue
                 corte.append([round(lo, 4), round(hi, 4)])
         prev = e

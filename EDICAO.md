@@ -258,6 +258,18 @@ efeitos, B-roll) e depois `capcut_legendas_ig.py`. Fotos e fontes em `~/Movies/C
   (-35 a -40 LUFS momentâneo, picos -20 a -27 dBFS), no máximo o do whoosh dela a 45%. Nada de clique de mouse,
   "pop" ou "boing". Processo, paleta e como variar a cada vídeo: skill `sfx-motion`
   (`.claude/skills/sfx-motion/SKILL.md`); mapa de eventos em JSON para `tools/sfx_motion.py`.
+- **Ajustes dela no 32 e pedidos de 2026-11-28 (Sabrina):**
+  - **Enquadramento:** um só ponto de rosto no vídeo todo; só a escala varia ("pare de fazer essas variações loucas no
+    eixo X e Y ... levante ela um pouquinho mais na tela"). `tools/capcut_rosto_fixo.py <bruto> <plano.json>
+    [--alvo=0.355]` reescreve tx/ty do plano do `capcut_montar` com o rosto em x 0,5 e y 0,355.
+  - **Legendas no passo dela:** início puxado para o corte até 10 quadros antes, buraco de até 12 quadros fechado
+    e nada sob a headline ou os motions: `tools/capcut_legendas_passo.py <projeto>`, depois das legendas.
+  - **Motions mais minimalistas** ("informação demais ... durando por muito tempo"): 3 a 4 s, uma ideia por cena,
+    2 ou 3 elementos; o motion entra num corte (até 10 quadros antes) e a última animação termina com folga para leitura.
+  - **Girar só a pedido:** `tools/capcut_girar.py <projeto> <graus>` gira os takes e, se um canto ficar descoberto,
+    puxa a posição só o necessário (34: -2°).
+  - **Corte das pausas** (`reel.py cortes`): o "S" fraco do começo e o "-s"/"-m" final que volta a subir depois da
+    queda contam como fala; só a queda suave (eco) é cortada. Antes o corte comia "Se", "perdas" e "compensam".
 
 ## 6g. Vídeo gravado em centro cirúrgico
 Pedido de 2026-11-01 (Dra. Luciana, "16 - Suspenção de medicações antes da cirurgia"): "quero esses aprimoramentos
