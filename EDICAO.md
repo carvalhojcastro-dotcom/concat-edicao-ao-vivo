@@ -259,9 +259,15 @@ efeitos, B-roll) e depois `capcut_legendas_ig.py`. Fotos e fontes em `~/Movies/C
   "pop" ou "boing". Processo, paleta e como variar a cada vídeo: skill `sfx-motion`
   (`.claude/skills/sfx-motion/SKILL.md`); mapa de eventos em JSON para `tools/sfx_motion.py`.
 - **Ajustes dela no 32 e pedidos de 2026-11-28 (Sabrina):**
-  - **Enquadramento:** um só ponto de rosto no vídeo todo; só a escala varia ("pare de fazer essas variações loucas no
-    eixo X e Y ... levante ela um pouquinho mais na tela"). `tools/capcut_rosto_fixo.py <bruto> <plano.json>
-    [--alvo=0.355]` reescreve tx/ty do plano do `capcut_montar` com o rosto em x 0,5 e y 0,355.
+  - **Enquadramento:** o rosto fica no MESMO ponto da tela em todos os takes, na linha do centro, e só a escala varia
+    ("pare de fazer essas variações loucas no eixo X e Y ... levante ela um pouquinho mais na tela"; 2026-11-29: "olha
+    essa linha e olha o quanto o rosto dela está mais para a esquerda"). Ela anda no quadro de um take para o outro,
+    então um ponto só para o vídeo todo não basta: depois de montar, `tools/capcut_centralizar.py <projeto>` mede
+    cada take (MediaPipe) e põe o rosto em x 0,5 e os olhos em y 0,335; se a folga não deixa, sobe a escala do
+    conjunto de takes (o `capcut_rosto_fixo.py` antigo usava um ponto só e deixava takes fora do centro).
+  - **Fim dos cortes:** a cauda da última palavra de cada take era comida (~3 quadros: "precisei esticar 3 ou 4 frames
+    de cada corte", 2026-11-29). O `reel.py` agora deixa 0,13 s a mais no fim de cada take (`CAUDA_CORTE`); num
+    projeto já montado, `tools/capcut_estender_cortes.py <projeto> [--quadros=4]` estica cada take e empurra o resto.
   - **Legendas no passo dela:** início puxado para o corte até 10 quadros antes, buraco de até 12 quadros fechado
     e nada sob a headline ou os motions: `tools/capcut_legendas_passo.py <projeto>`, depois das legendas.
   - **Motions mais minimalistas** ("informação demais ... durando por muito tempo"): 3 a 4 s, uma ideia por cena,

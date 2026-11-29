@@ -36,6 +36,9 @@ PAUSA_MIN = 0.21       # s de fonte (~0,19 s na timeline a 1.10x)
 RESPIRO = 0.0525       # s deixados de cada lado de um corte de pausa
 FOLGA_BORDA = 0.06     # s antes/depois da voz na borda de um trecho
 FOLGA_FIM_FALA = 0.12  # s depois do fim da última palavra (o fim de frase é falado baixo)
+CAUDA_CORTE = 0.13     # s a mais no FIM de cada take (pausa e trecho): ~4 quadros a 1,1x. A cauda da última
+                       # palavra fica abaixo do limiar e era cortada (Sabrina 35, 2026-11-29: "precisei esticar 3 ou 4
+                       # frames de cada corte")
 # Ponta de palavra (2026-11-28, Sabrina 34/35/36/40): o "S" de "Se" no começo (-50 dB) e o "-s"/"-m" no fim
 # ("perdas", "compensam": -38 a -49 dB) ficam abaixo do limiar de pausa e o corte comia a letra. Vale como
 # fala: no fim, o REPIQUE depois da queda (o som cai, volta acima de PONTA_FIM_DB em até PONTA_FIM_MAX e só
@@ -184,7 +187,7 @@ def cortes(trabalho, trechos):
             fim = max(fim, min(max(ult) + FOLGA_FIM_FALA, fim_busca))
         fim = max(fim, min(_repique(rms, j + 1, int(fim_busca / JANELA)) * JANELA + FOLGA_BORDA, fim_busca))
         # a folga nunca entra na palavra vizinha (de outra tomada): sobrava um "e…" no corte (2026-10-22)
-        keep.append([round(max(i * JANELA - FOLGA_BORDA, ini_busca), 3), round(min(fim, fim_busca), 3)])
+        keep.append([round(max(i * JANELA - FOLGA_BORDA, ini_busca), 3), round(min(fim + CAUDA_CORTE, fim_busca), 3)])
     # Trechos que ficam colados no bruto (o fim esticado até o fim da palavra encosta no próximo, ou se
     # sobrepõem) viram um só: senão sobra um corte que não tira nada e só faz a imagem pular no meio da
     # frase (Ozempic, 32;28, 2026-10-21). Uma troca de zoom no meio de fala contínua é do zoom, não daqui.
@@ -234,7 +237,7 @@ def cortes(trabalho, trechos):
                 # consoante final ("-s", "-m") que repica depois da queda: fica com a palavra de antes. Só olha a
                 # 1ª parte da pausa (o fim dela já é a subida da palavra seguinte).
                 ka = _repique(rms, ia, ib - int(0.1 / JANELA))
-                lo = max(lo, ka * JANELA + RESPIRO)
+                lo = max(lo, ka * JANELA + RESPIRO) + CAUDA_CORTE
                 if hi - lo < 0.1:
                     continue
                 corte.append([round(lo, 4), round(hi, 4)])

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Enquadramento com UM ponto de rosto para o vídeo todo (pedido da Sabrina, 2026-11-28: "pare de fazer essas
+"""SUBSTITUÍDO por capcut_centralizar.py (2026-11-29): com um ponto só, os takes em que ela anda no quadro ficavam
+fora do centro. Fica só para referência.
+
+Enquadramento com UM ponto de rosto para o vídeo todo (pedido da Sabrina, 2026-11-28: "pare de fazer essas
 variações loucas no eixo X e Y ... só varia a escala ... levante ela um pouquinho mais na tela").
 Mede o rosto (Haar, 3 quadros por pedaço, mediana de tudo) e reescreve tx/ty de cada pedaço do plano do
 capcut_montar só em função da escala: rosto em x 0,5 e y ALVO (0,355), dentro da folga.
