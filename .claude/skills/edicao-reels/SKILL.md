@@ -11,6 +11,14 @@ só quando o pedido incluir exportar** (ou quando ele pedir depois); exemplos e 
 projeto. As regras de estilo estão em `EDICAO.md` (leia antes da primeira edição da conversa), e as
 regras de trabalho na seção "Como trabalhar" de lá. Este arquivo diz **como** fazer e **como decidir**.
 Cortes de podcast/entrevista seguem outro processo: `tools/cortes_podcast/LEIA-ME.md`.
+
+**Enquadramento de TODO vídeo (regra geral da usuária, 2026-11-29; o erro que mais se repetiu):** rosto na linha do
+centro **e** zoom in/zoom out por conjuntos, com **uma posição por conjunto de zoom**. A imagem nunca anda de lado
+entre cortes sem o zoom mudar junto. Onde a pessoa se mexe no quadro, o conjunto se divide com outro nível de zoom.
+Nem um ponto só para o vídeo todo, nem centrar take a take. No CapCut, o `tools/capcut_centralizar.py <projeto>` faz
+isso (o `capcut_montar.py` já o roda no fim; em projeto montado de outro jeito, rode-o por último, CapCut fechado) e se
+confere numa folha de quadros com a linha do centro (`tools/capcut_folha_centro.py <projeto> <saida.jpg>`).
+Detalhes: `EDICAO.md` seção 3.
 Vídeo que **já vem cortado** pelo usuário (CAP do CapCut): não corte de novo; siga `EDICAO.md` seção 6b
 (cortes lidos do draft do CapCut, 1,10x, zoom nos cortes dele, nitidez 20 sem cor, lofi com
 `tools/musica_fundo.py`).
@@ -137,7 +145,9 @@ para trocar o zoom.
   dado, exemplo, conclusão), em geral 2 a 4 s; o tamanho varia com a frase, para fazer sentido. Cerca de
   12 a 16 trocas por minuto, sem exagero.
 - Alterne aberto (`1.0` no plano) e zoom in (`1.18`); `1.32` só numa frase de impacto ("Salve este vídeo").
-- Depois, o `centralizar_zoom.py` enquadra **cada take**: pessoa centralizada, cabeça a ~13% do topo
+- **Enquadramento: regra geral do topo deste arquivo** (uma posição por conjunto de zoom, rosto no centro, a
+  posição só muda com o zoom; no CapCut, `capcut_centralizar.py`). No Concat antigo:
+- o `centralizar_zoom.py` enquadra cada take: pessoa centralizada, cabeça a ~13% do topo
   (nunca menos de 10%), abertos a 108% (sobra imagem para centralizar). Com estampa no peito,
   `--estampa` impede que ela desça sobre a legenda (limitando o zoom quando precisa); centralizar vem
   antes: pessoa de lado faz o conjunto subir o zoom (até 130%).

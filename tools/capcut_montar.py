@@ -263,6 +263,14 @@ def main():
         json.dump(mi, open(meta, "w", encoding="utf-8"), ensure_ascii=False)
     print(f"{len(segs)} pedaços ({total:.2f}s), música {mus['nome'] if mus else '-'}, {len(plano.get('efeitos', []))} efeitos; backup em {copia}")
 
+    # Enquadramento de TODO vídeo (regra geral desde 2026-11-29, pedido da usuária para qualquer cliente e conversa):
+    # rosto na linha do centro, uma posição por conjunto de zoom e a posição só muda junto com um zoom in/out
+    # (nada de a imagem andar de lado entre cortes). Os zooms do plano ficam; tela dividida e keyframes ficam como estão.
+    # "centralizar": false no plano desliga (só se a usuária pedir outro enquadramento).
+    if plano.get("centralizar", True):
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "capcut_centralizar.py"),
+                        novo_dir], check=False)
+
 
 if __name__ == "__main__":
     main()

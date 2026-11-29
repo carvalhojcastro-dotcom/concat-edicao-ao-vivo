@@ -65,15 +65,26 @@ contorno, impacto/serifa/clássico/elegante, os prints) foram apagados em 2026-1
 
 
 ## 3. Zoom seco (punch-in)
-- **A pessoa sempre centralizada e com margem no topo** (pedido de 2026-10-21): enquadre cada take,
-  inclusive os abertos (por isso o aberto é 108%, não 100%: sobra imagem para centralizar). O centro é a
-  média de rosto e peito; a cabeça fica a ~13% do topo em todos os takes, para a margem não pular.
-  Quem decide é o enquadramento, não um "enquadramento fixo por trecho".
+- **REGRA GERAL DE ENQUADRAMENTO (todo vídeo, todo cliente; 2026-11-29):** "centralidade" **e** "escala", "sempre
+  com zoom in, zoom out", **sem as variações doidas de eixo X e Y**.
+  - O rosto fica na linha do centro e os olhos sempre na mesma altura (~1/3 da tela, y 0,335).
+  - Cada **conjunto de zoom** (takes seguidos com a mesma escala) tem **uma posição só**. A imagem **nunca** anda
+    de lado ou para cima entre dois cortes sem que o zoom mude junto.
+  - A pessoa anda no quadro entre os takes. Onde ela se mexe mais de 2,5% da largura dentro de um conjunto, o
+    conjunto se divide e o pedaço novo ganha outro nível de zoom (1,1 / 1,3 / 1,5, sempre ≥ 0,2 do vizinho).
+  - Errado das duas formas (já rejeitadas): **um ponto para o vídeo todo** (takes longe do centro: "olha essa linha
+    e olha o quanto o rosto dela está mais para a esquerda") e **centrar take a take** (a imagem pula a cada corte:
+    "variações de eixo x e y de uma forma muito doida").
+  - No CapCut: `tools/capcut_centralizar.py <projeto>` faz isso e roda sozinho no fim do `capcut_montar.py`. Num
+    projeto montado de outro jeito, rode-o por último (CapCut fechado). Tela dividida, painéis e takes com
+    keyframe ficam como estão. Num projeto que ela já editou, ele só mexe em escala e posição dos takes.
+  - Confira numa folha de quadros com a linha do centro desenhada (`tools/capcut_folha_centro.py <projeto> <saida.jpg>`):
+    rosto na linha e fundo parado dentro de cada conjunto.
 - **Conjuntos que seguem as frases:** cada conjunto de zoom é uma frase curta ou duas, ou uma ideia (1,5 a 4 s,
   variando com a frase), ~12 a 16 trocas por minuto; troca só em corte que já existe, e take de fala contínua
   com mais de 4 s é dividido num começo de frase. `tools/zoom_por_frases.py` monta os conjuntos pelas
-  legendas (`--min=1.5 --ideia=2.5` deu o ritmo do Ozempic) e `tools/centralizar_zoom.py` faz o
-  enquadramento take a take (`--estampa` com estampa no peito).
+  legendas (`--min=1.5 --ideia=2.5` deu o ritmo do Ozempic). O enquadramento segue a regra geral acima (no
+  Concat antigo era o `tools/centralizar_zoom.py`, com `--estampa` para estampa no peito).
 - **Centralizar:** pessoa a mais de 3% do centro faz o conjunto ganhar o zoom que dá folga (até 130%),
   **mas a estampa vence**: a legenda nunca fica em cima dela (pedido de 2026-10-23); para isso a cabeça
   pode subir até 6% do topo.
@@ -192,7 +203,8 @@ Pedido de 2026-10-27 ("aprenda com a edição do primeiro e replique no segundo 
 editável no CapCut"). Medido no projeto que ela editou ("5 - Braços definidos"):
 - **Cortes:** 0,04 s de ar antes da voz e 0,06 s depois; pausas tiradas (o `reel.py cortes` dá isso; tire
   0,025 s do começo de cada pedaço). Fala a **1,1x**, voz a 155%, redução de ruído 85% e retoque de rosto.
-- **Zoom** muda com a ideia: abertos 100-110%, zoom in 130-150% com o rosto a ~30% da altura, centrado.
+- **Zoom** muda com a ideia: abertos 100-110%, zoom in 130-150%, rosto centrado; posição só muda com o zoom
+  (regra geral da seção 3; o `capcut_montar.py` roda o `capcut_centralizar.py` no fim).
 - **Sem zoom animado (keyframes) nos takes:** os zooms com a curva "Desaceleração na saída" foram todos desfeitos
   ("desfaça isso por favor, não gostei, não faça mais", 2026-10-30). Só zoom seco por conjuntos. Se um take já
   vier com zoom animado, não presuma que é dela: pergunte antes de manter.

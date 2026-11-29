@@ -29,11 +29,30 @@ MODELO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "modelos", "fa
 alvos = [p for p in [os.path.join(P, "draft_info.json"), os.path.join(P, "template-2.tmp")]
          + glob.glob(os.path.join(P, "Timelines", "*", "draft_info.json"))
          + glob.glob(os.path.join(P, "Timelines", "*", "template-2.tmp")) if os.path.exists(p)]
-if not SIMULAR and "com.lveditor.draft" in P and subprocess.run(["pgrep", "-x", "CapCut"], capture_output=True).returncode == 0:
+if not SIMULAR and "com.lveditor.draft" in P and not os.environ.get("CAPCUT_TESTE") \
+        and subprocess.run(["pgrep", "-x", "CapCut"], capture_output=True).returncode == 0:
     sys.exit("O CapCut está aberto: feche antes de gravar (ou use --simular).")
 d = json.load(open(alvos[0]))
-segs = d["tracks"][0]["segments"]
+principal = next(t for t in d["tracks"] if t["type"] == "video")   # a mesma trilha que o capcut_montar refaz
+segs = sorted(principal["segments"], key=lambda s: s["target_timerange"]["start"])
 mats = {m["id"]: m for m in d["materials"]["videos"]}
+VISTA = os.path.expanduser("~/Library/Containers/com.lemon.lvoverseas/Data")
+
+
+def caminho(p):
+    """o caminho como o CapCut (sandbox) escreve pode não abrir daqui: tira o prefixo do contêiner"""
+    if os.path.exists(p) or not p.startswith(VISTA):
+        return p
+    return os.path.expanduser("~") + p[len(VISTA):]
+
+
+def fixo(s):
+    """take que não é de tela cheia (tela dividida, painel, menor que o quadro) ou com keyframe de posição/escala
+    (corte de podcast seguindo a pessoa): fica como está e separa os conjuntos"""
+    c = s["clip"]
+    kf = any(("Position" in (k.get("property_type") or "") or "Scale" in (k.get("property_type") or ""))
+             for k in (s.get("common_keyframes") or []))
+    return kf or c["scale"]["x"] < 0.99 or abs(c["transform"]["y"]) > 0.4 or abs(c["transform"]["x"]) > 0.4
 
 cache = json.load(open(CACHE)) if CACHE and os.path.exists(CACHE) else {}
 lm = None
@@ -64,19 +83,41 @@ def medir(path, t):
 med = []
 for s in segs:
     m = mats[s["material_id"]]
+    if fixo(s):
+        med.append(None); continue
     if m.get("width") and m.get("height") and abs(m["width"] / m["height"] - 9 / 16) > 0.01:
         print("aviso: bruto fora de 9:16", m["width"], m["height"])
     a, dur = s["source_timerange"]["start"] / 1e6, s["source_timerange"]["duration"] / 1e6
     chave = f'{m["path"]}|{a:.3f}|{dur:.3f}'
     if chave not in cache:
-        pts = [medir(m["path"], a + dur * (k + 0.5) / AMOSTRAS) for k in range(AMOSTRAS)]
+        pts = [medir(caminho(m["path"]), a + dur * (k + 0.5) / AMOSTRAS) for k in range(AMOSTRAS)]
         pts = [p for p in pts if p]
         cache[chave] = [float(np.median([p[0] for p in pts])), float(np.median([p[1] for p in pts]))] if pts else None
     med.append(cache[chave])
 if CACHE:
     json.dump(cache, open(CACHE, "w"))
 ok = [x for x in med if x]
-med = [x if x else [float(np.median([o[0] for o in ok])), float(np.median([o[1] for o in ok]))] for x in med]
+if not ok:
+    sys.exit(f"{os.path.basename(P)[:40]}: nenhum rosto achado nos takes de tela cheia; nada mudou")
+med = [x if x or fixo(s) else [float(np.median([o[0] for o in ok])), float(np.median([o[1] for o in ok]))]
+       for x, s in zip(med, segs)]
+
+
+def cobre_quadro(e, tx, ty, ang, folga=0.004):
+    """com o take girado (graus do CapCut), a imagem ainda cobre os 4 cantos do quadro 9:16?"""
+    if abs(ang) < 0.01:
+        return abs(tx) <= e - 1 + 1e-9 and abs(ty) <= e - 1 + 1e-9
+    W, H = 9.0, 16.0
+    for sg in (1, -1):
+        th = math.radians(ang) * sg; c, sn = math.cos(th), math.sin(th)
+        cx, cy = tx * W / 2, -ty * H / 2
+        for X in (-W / 2, W / 2):
+            for Y in (-H / 2, H / 2):
+                dx, dy = X - cx, Y - cy
+                u, v = c * dx + sn * dy, -sn * dx + c * dy
+                if abs(u) > e * W / 2 * (1 - folga) or abs(v) > e * H / 2 * (1 - folga):
+                    return False
+    return True
 
 
 def sobra(fx, fy, e):
@@ -88,14 +129,21 @@ def sobra(fx, fy, e):
 # conjuntos = takes seguidos com a mesma escala
 grupos, atual = [], []
 for i, s in enumerate(segs):
+    if fixo(s):   # take de tela dividida etc.: fecha o conjunto e fica de fora
+        if atual:
+            grupos.append(atual); atual = []
+        continue
     if atual and round(s["clip"]["scale"]["x"], 3) != round(segs[atual[-1]]["clip"]["scale"]["x"], 3):
         grupos.append(atual); atual = []
     atual.append(i)
-grupos.append(atual)
+if atual:
+    grupos.append(atual)
 
 # Parte de cada take que aparece (o motion em tela cheia, trilha "B-roll", esconde o take embaixo)
 cobre = [(s["target_timerange"]["start"], s["target_timerange"]["start"] + s["target_timerange"]["duration"])
-         for t in d["tracks"] if t.get("name") == "B-roll" for s in t["segments"]]
+         for t in d["tracks"] if t is not principal and t["type"] == "video" and "roll" in (t.get("name") or "").lower()
+         for s in t["segments"] if s["clip"]["scale"]["x"] >= 0.99 and abs(s["clip"]["transform"]["x"]) < 0.05
+         and abs(s["clip"]["transform"]["y"]) < 0.05]   # só B-roll de tela cheia esconde o take
 
 
 def visivel(s):
@@ -169,6 +217,10 @@ for k, (idx, e0, primeiro) in enumerate(pedacos):
     lim = e - 1
     tx = max(-lim, min(lim, -2 * (alvo[0] - 0.5) * e))
     ty = max(-lim, min(lim, 2 * (0.5 + (alvo[1] - 0.5) * e - OLHOS)))
+    ang = segs[idx[0]]["clip"].get("rotation", 0.0) or 0.0
+    for f in [x / 100 for x in range(100, -1, -2)]:   # take girado (ex.: -2°): puxa para o centro até cobrir os cantos
+        if cobre_quadro(e, tx * f, ty * f, ang):
+            tx, ty = tx * f, ty * f; break
     for i in idx:
         c = segs[i]["clip"]
         c["scale"] = {"x": e, "y": e}
@@ -178,9 +230,11 @@ for k, (idx, e0, primeiro) in enumerate(pedacos):
                           segs[i]["target_timerange"]["start"] / 1e6))
     ant = e
 
-xs, ys = [t[0] for t in telas], [t[1] for t in telas]
+xs, ys = [t[0] for t in telas] or [0.5], [t[1] for t in telas] or [OLHOS]
 print(f"{os.path.basename(P)[:40]}: {len(segs)} takes em {len(grupos)} conjuntos -> {len(pedacos)} ({novos} zooms "
-      f"novos); rosto na tela (takes à vista) x {min(xs):.3f}-{max(xs):.3f}, olhos y {min(ys):.3f}-{max(ys):.3f}")
+      f"novos); rosto na tela (takes à vista) x {min(xs):.3f}-{max(xs):.3f}, olhos y {min(ys):.3f}-{max(ys):.3f}"
+      + (f"; {sum(1 for x in segs if fixo(x))} takes fora da tela cheia ou com keyframe ficaram como estavam"
+         if any(fixo(x) for x in segs) else ""))
 for t in telas:
     if abs(t[0] - 0.5) > TOLX + 0.005:
         print(f"  take em {t[2]:.2f}s: rosto em x {t[0]:.3f}")
