@@ -5,7 +5,9 @@ legendas de baixo dele (regra dela: sem legenda enquanto o motion está na tela)
 aparada; a que fica quase toda dentro sai. O resto do projeto (o que ela mexeu) fica como está.
 Pedido de 2026-11-29 (Sabrina 37/39/40): "um ou 2 motions a mais em cada um".
 
-Plano: {"motions": [{"arquivo": "<caminho do mp4 em ~/Movies/CapCut/User Data/...>", "inicio": s, "dur": s}, ...]}
+Plano: {"motions": [{"arquivo": "<caminho do mp4 ou .mov com alfa em ~/Movies/CapCut/User Data/...>", "inicio": s, "dur": s}, ...],
+        "trocar": true}   (trocar: tira os motions que já estavam na trilha "B-roll" e põe só os do plano)
+Um .mov com alfa (ProRes 4444) é motion "sobre ela": fica na mesma trilha, por cima dela, e também tira a legenda.
 Uso: capcut_motion_novo.py <projeto do CapCut> <plano.json>   (CapCut fechado; depois: capcut_sfx.py e
 capcut_legendas_passo.py)"""
 import copy, glob, json, os, shutil, subprocess, sys, time, uuid
@@ -30,6 +32,9 @@ trilha = next(t for t in d["tracks"] if t.get("name") == "B-roll" and t["segment
 molde = trilha["segments"][0]
 mat_molde = next(m for m in d["materials"]["videos"] if m["id"] == molde["material_id"])
 novos, cortadas, aparadas = [], 0, 0
+velhos = list(trilha["segments"]) if plano.get("trocar") else []
+if velhos:
+    trilha["segments"] = []
 for mo in plano["motions"]:
     arq = os.path.abspath(os.path.expanduser(mo["arquivo"]))
     vista = arq if arq.startswith(VISTA) else VISTA + arq[len(os.path.expanduser("~")):]
@@ -78,6 +83,9 @@ trilha["segments"].sort(key=lambda s: s["target_timerange"]["start"])
 
 copia = os.path.expanduser(f"~/Desktop/Claude Code Skills/backup-capcut/{os.path.basename(P)} "
                            f"{time.strftime('%Y-%m-%d %H%M%S')} (antes de motions novos)")
+ids_velhos = {s["material_id"] for s in velhos}
+d["materials"]["videos"] = [m for m in d["materials"]["videos"] if m["id"] not in ids_velhos or m is mat_molde
+                            or any(s["material_id"] == m["id"] for t in d["tracks"] for s in t["segments"])]
 for p in (alvos + glob.glob(os.path.join(P, "*.json"))) if "com.lveditor.draft" in P else []:
     dd = os.path.join(copia, os.path.relpath(p, P)); os.makedirs(os.path.dirname(dd), exist_ok=True); shutil.copy2(p, dd)
 txt = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
@@ -85,5 +93,5 @@ for p in alvos:
     open(p, "w", encoding="utf-8").write(txt)
 for a, b, n in novos:
     print(f"  motion {n}: {a / 1e6:.2f}-{b / 1e6:.2f}s")
-print(f"{len(novos)} motions novos; {cortadas} legendas tiradas e {aparadas} aparadas embaixo deles"
+print((f"{len(velhos)} motions antigos tirados; " if velhos else "") + f"{len(novos)} motions novos; {cortadas} legendas tiradas e {aparadas} aparadas embaixo deles"
       + (f"; backup: {copia}" if "com.lveditor.draft" in P else ""))

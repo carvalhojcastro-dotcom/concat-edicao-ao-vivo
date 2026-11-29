@@ -371,7 +371,7 @@ def entrada(x, y):
 
 
 def escrever(pasta, itens, manter=False):
-    if not os.environ.get("CAPCUT_TESTE") and subprocess.run(["pgrep", "-x", "CapCut"], capture_output=True).returncode == 0:
+    if not os.environ.get("CAPCUT_TESTE") and "com.lveditor.draft" in pasta and subprocess.run(["pgrep", "-x", "CapCut"], capture_output=True).returncode == 0:
         sys.exit("feche o CapCut antes (ele regrava o projeto aberto por cima)")
     alvos = [p for p in [os.path.join(pasta, "draft_info.json")] + glob.glob(os.path.join(pasta, "Timelines", "*", "draft_info.json"))
              if os.path.exists(p)]
