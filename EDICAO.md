@@ -259,12 +259,14 @@ efeitos, B-roll) e depois `capcut_legendas_ig.py`. Fotos e fontes em `~/Movies/C
   "pop" ou "boing". Processo, paleta e como variar a cada vídeo: skill `sfx-motion`
   (`.claude/skills/sfx-motion/SKILL.md`); mapa de eventos em JSON para `tools/sfx_motion.py`.
 - **Ajustes dela no 32 e pedidos de 2026-11-28 (Sabrina):**
-  - **Enquadramento:** o rosto fica no MESMO ponto da tela em todos os takes, na linha do centro, e só a escala varia
-    ("pare de fazer essas variações loucas no eixo X e Y ... levante ela um pouquinho mais na tela"; 2026-11-29: "olha
-    essa linha e olha o quanto o rosto dela está mais para a esquerda"). Ela anda no quadro de um take para o outro,
-    então um ponto só para o vídeo todo não basta: depois de montar, `tools/capcut_centralizar.py <projeto>` mede
-    cada take (MediaPipe) e põe o rosto em x 0,5 e os olhos em y 0,335; se a folga não deixa, sobe a escala do
-    conjunto de takes (o `capcut_rosto_fixo.py` antigo usava um ponto só e deixava takes fora do centro).
+  - **Enquadramento: centralidade E escala, posição só muda com o zoom.** Rosto na linha do centro e olhos na mesma
+    altura, zoom in/zoom out entre conjuntos, e nada de a imagem andar de lado sem zoom ("pare de fazer essas variações
+    loucas no eixo X e Y"; 2026-11-29: "olha essa linha e olha o quanto o rosto dela está mais para a esquerda" e, com o
+    centro take a take, "variações de eixo x e y de uma forma muito doida ... centralidade ... e escala ... sempre com
+    zoom in, zoom out"). Ela anda no quadro entre os takes. `tools/capcut_centralizar.py <projeto>`: cada conjunto de
+    takes com o mesmo zoom ganha UMA posição (rosto dos takes à vista no centro, olhos em y 0,335); onde ela se mexe
+    mais de 2,5% o conjunto se divide e o pedaço novo ganha outro nível (1,1 / 1,3 / 1,5), então a posição só muda junto
+    com um zoom. Ela mesma copiou a posição de um take para o seguinte do mesmo zoom (36, 56,7 s).
   - **Fim dos cortes:** a cauda da última palavra de cada take era comida (~3 quadros: "precisei esticar 3 ou 4 frames
     de cada corte", 2026-11-29). O `reel.py` agora deixa 0,13 s a mais no fim de cada take (`CAUDA_CORTE`); num
     projeto já montado, `tools/capcut_estender_cortes.py <projeto> [--quadros=4]` estica cada take e empurra o resto.

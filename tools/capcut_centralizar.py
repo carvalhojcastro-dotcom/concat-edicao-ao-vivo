@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Rosto centrado em TODOS os takes de um projeto do CapCut (Sabrina, 2026-11-29: "olha essa linha e olha o quanto o
-rosto dela está mais para a esquerda ... eu preciso de centralidade no rosto dela").
+"""Rosto centrado e posição fixa por CONJUNTO de takes num projeto do CapCut (Sabrina, 2026-11-28/29).
 
-Ela anda no quadro de um take para o outro (no 35, o rosto ia de 0,42 a 0,63 da largura), então um ponto só para o
-vídeo todo (capcut_rosto_fixo.py) deixava takes fora do centro. Aqui cada take é medido no bruto (MediaPipe: meio dos
-olhos com a ponta do nariz, mediana de 5 quadros) e posto com o rosto em x 0,5 e os olhos em y OLHOS na tela.
-Se a folga da escala não deixa centrar, sobe a escala do CONJUNTO de takes seguidos com a mesma escala (o zoom
-continua mudando só entre conjuntos). Mexe só em clip.scale e clip.transform da trilha principal.
+Ela quer as duas coisas: "centralidade" (o rosto na linha do centro) e "escala" (zoom in, zoom out), sem a imagem
+pular de lado a cada corte. Cada conjunto de takes seguidos com a mesma escala ganha UMA posição: a que põe no centro
+o rosto mediano dos takes que aparecem (peso = tempo à vista; take debaixo de motion não conta). A posição só muda
+junto com o zoom. Olhos em y OLHOS (0,335). Se a folga não deixa centrar, sobe a escala do conjunto.
+Histórico: um ponto para o vídeo todo deixava takes longe do centro (35: "olha essa linha"); um ponto por take
+fazia a imagem pular a cada corte (36: "variações de eixo x e y de uma forma muito doida"). --por-take = o 2º.
+Mexe só em clip.scale e clip.transform da trilha principal (tempos e o resto ficam como ela deixou).
 
-Uso: capcut_centralizar.py <projeto do CapCut> [--olhos=0.335] [--simular] [--cache=medidas.json]
-O CapCut precisa estar fechado (sem --simular), a não ser numa cópia do projeto fora da pasta do CapCut. Faz backup em ~/Desktop/Claude Code Skills/backup-capcut/."""
+Uso: capcut_centralizar.py <projeto do CapCut> [--olhos=0.335] [--simular] [--cache=medidas.json] [--por-take]
+O CapCut precisa estar fechado (sem --simular), a não ser numa cópia do projeto fora da pasta do CapCut.
+Faz backup em ~/Desktop/Claude Code Skills/backup-capcut/."""
 import glob, json, math, os, shutil, subprocess, sys, time
 
 import numpy as np
@@ -91,29 +93,99 @@ for i, s in enumerate(segs):
     atual.append(i)
 grupos.append(atual)
 
-rel, telas = [], []
+# Parte de cada take que aparece (o motion em tela cheia, trilha "B-roll", esconde o take embaixo)
+cobre = [(s["target_timerange"]["start"], s["target_timerange"]["start"] + s["target_timerange"]["duration"])
+         for t in d["tracks"] if t.get("name") == "B-roll" for s in t["segments"]]
+
+
+def visivel(s):
+    a = s["target_timerange"]["start"]; b = a + s["target_timerange"]["duration"]
+    return max(0, (b - a) - sum(max(0, min(b, y) - max(a, x)) for x, y in cobre))
+
+
+def mediana(vals, pesos):
+    o = sorted(zip(vals, pesos)); tot = sum(pesos); acc = 0
+    for v, w in o:
+        acc += w
+        if acc >= tot / 2:
+            return v
+    return o[-1][0]
+
+
+# 2026-11-29 (Sabrina 36): centrar take a take fazia a imagem pular de lado a cada corte ("essas variações de eixo
+# x e y de uma forma muito doida ... centralidade ... e escala ... sempre com zoom in, zoom out"). Uma posição por
+# conjunto deixava takes até 9% fora do centro (ela anda no quadro). Então: o conjunto se DIVIDE onde o rosto muda de
+# lugar, e o pedaço novo ganha outro zoom; a posição nunca muda sem zoom junto. --por-take = o jeito antigo.
+POR_TAKE = "por-take" in OPT
+NIVEIS = [1.1, 1.3, 1.5]
+TOLX, TOLY = 0.025, 0.03   # quanto o rosto de um take pode ficar fora do alvo (fração do quadro)
+
+
+def cabe(idx, e):
+    v = [j for j in idx if visivel(segs[j]) > 0]
+    if not v:
+        return True
+    xs = [med[j][0] for j in v]; ys = [med[j][1] for j in v]
+    return (max(xs) - min(xs)) / 2 * e <= TOLX and (max(ys) - min(ys)) / 2 * e <= TOLY
+
+
+pedacos = []   # (takes, escala do conjunto original, é o 1º pedaço do conjunto)
 for g in grupos:
     e0 = round(segs[g[0]]["clip"]["scale"]["x"], 4)
-    e = e0
-    while e < 2.0 and any(max(sobra(*med[i], e)) > TOL for i in g):
-        e = round(e + 0.01, 2)
-    if e != e0:
-        rel.append((round(segs[g[0]]["target_timerange"]["start"] / 1e6, 2), len(g), e0, e))
-    lim = e - 1
+    if not POR_TAKE and min(abs(n - e0) for n in NIVEIS) <= 0.1:   # volta ao nível do plano (1,18 sobe de novo se precisar)
+        e0 = min(NIVEIS, key=lambda n: abs(n - e0))
+    if POR_TAKE:
+        pedacos += [([i], e0, k == 0) for k, i in enumerate(g)]
+        continue
+    cur = []
     for i in g:
-        fx, fy = med[i]
+        if cur and not cabe(cur + [i], e0):
+            pedacos.append((cur, e0, not any(cur[0] in x[0] for x in pedacos) and cur[0] == g[0])); cur = []
+        cur.append(i)
+    pedacos.append((cur, e0, cur[0] == g[0]))
+
+rel, telas, novos, ant = [], [], 0, None
+for k, (idx, e0, primeiro) in enumerate(pedacos):
+    if POR_TAKE or (primeiro and e0 != ant):
+        e = e0
+    else:   # pedaço novo (ou colado num de mesma escala): outro nível, diferente do anterior e do próximo
+        prox = pedacos[k + 1][1] if k + 1 < len(pedacos) and pedacos[k + 1][2] else None
+        cands = [n for n in NIVEIS if abs(n - (ant or 0)) > 0.05 and (prox is None or abs(n - prox) > 0.05)] or \
+                [n for n in NIVEIS if abs(n - (ant or 0)) > 0.05]
+        e = min(cands, key=lambda n: (abs(n - e0), -n if (ant or 0) < e0 else n))
+        novos += 1
+    v = [j for j in idx if visivel(segs[j]) > 0] or idx
+    alvo = ((max(med[j][0] for j in v) + min(med[j][0] for j in v)) / 2,
+            (max(med[j][1] for j in v) + min(med[j][1] for j in v)) / 2)
+    e1 = e
+    while e < 2.0 and max(sobra(*alvo, e)) > TOL:
+        e = round(e + 0.01, 2)
+    if e != e1 and not POR_TAKE:   # subiu para caber o centro: usa o nível seguinte, longe do zoom de antes e do próximo
+        prox = pedacos[k + 1][1] if k + 1 < len(pedacos) and pedacos[k + 1][2] else None
+        e = next((n for n in NIVEIS if n >= e and abs(n - (ant or 0)) >= 0.14 and (prox is None or abs(n - prox) >= 0.14)),
+                 next((n for n in NIVEIS if n >= e and abs(n - (ant or 0)) >= 0.14), e))
+    if e != e1:
+        rel.append((round(segs[idx[0]]["target_timerange"]["start"] / 1e6, 2), len(idx), e1, e))
+    lim = e - 1
+    tx = max(-lim, min(lim, -2 * (alvo[0] - 0.5) * e))
+    ty = max(-lim, min(lim, 2 * (0.5 + (alvo[1] - 0.5) * e - OLHOS)))
+    for i in idx:
         c = segs[i]["clip"]
-        tx = max(-lim, min(lim, -2 * (fx - 0.5) * e))
-        ty = max(-lim, min(lim, 2 * (0.5 + (fy - 0.5) * e - OLHOS)))
         c["scale"] = {"x": e, "y": e}
         c["transform"] = {"x": round(tx, 4), "y": round(ty, 4)}
-        telas.append((0.5 + (fx - 0.5) * e + tx / 2, 0.5 + (fy - 0.5) * e - ty / 2))
+        if visivel(segs[i]) > 0:   # onde o rosto do take fica na tela (só os que aparecem)
+            telas.append((0.5 + (med[i][0] - 0.5) * e + tx / 2, 0.5 + (med[i][1] - 0.5) * e - ty / 2,
+                          segs[i]["target_timerange"]["start"] / 1e6))
+    ant = e
 
 xs, ys = [t[0] for t in telas], [t[1] for t in telas]
-print(f"{os.path.basename(P)[:40]}: {len(segs)} takes; rosto na tela x {min(xs):.3f}-{max(xs):.3f}, "
-      f"olhos y {min(ys):.3f}-{max(ys):.3f}")
+print(f"{os.path.basename(P)[:40]}: {len(segs)} takes em {len(grupos)} conjuntos -> {len(pedacos)} ({novos} zooms "
+      f"novos); rosto na tela (takes à vista) x {min(xs):.3f}-{max(xs):.3f}, olhos y {min(ys):.3f}-{max(ys):.3f}")
+for t in telas:
+    if abs(t[0] - 0.5) > TOLX + 0.005:
+        print(f"  take em {t[2]:.2f}s: rosto em x {t[0]:.3f}")
 for r in rel:
-    print(f"  conjunto em {r[0]}s ({r[1]} takes): escala {r[2]} -> {r[3]} para caber o centro")
+    print(f"  pedaço em {r[0]}s ({r[1]} takes): escala {r[2]} -> {r[3]} para caber o centro")
 if SIMULAR:
     sys.exit(0)
 copia = os.path.expanduser(f"~/Desktop/Claude Code Skills/backup-capcut/{os.path.basename(P)} "
